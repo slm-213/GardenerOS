@@ -1,58 +1,49 @@
-//! 实验1：独立的可执行程序
-//!
-//! 这是一个不依赖 Rust 标准库（std）的 riscv64 用户态程序。没有 std，
-//! 就没有现成的 println! / 程序退出逻辑，所有与操作系统打交道的动作
-//! 都要自己通过 RISC-V 的 `ecall` 指令发起系统调用完成。
-
 #![no_std]
 #![no_main]
 
+#[macro_use]
 mod console;
+mod lang_items;
+mod sbi;
 
-use core::arch::asm;
-use core::panic::PanicInfo;
+use core::arch::global_asm;
 
-/// Linux 系统调用号：exit
-const SYSCALL_EXIT: usize = 93;
-/// Linux 系统调用号：write
-const SYSCALL_WRITE: usize = 64;
+global_asm!(include_str!("entry.asm"));
 
-/// 发起一次系统调用。
-///
-/// RISC-V 的约定是：系统调用号放在 x17（a7），参数依次放在 x10~x12（a0~a2），
-/// 返回值仍然从 x10 取回。
-fn syscall(id: usize, args: [usize; 3]) -> isize {
-    let mut ret: isize;
-    unsafe {
-        asm!("ecall",
-             in("x10") args[0],
-             in("x11") args[1],
-             in("x12") args[2],
-             in("x17") id,
-             lateout("x10") ret
-        );
+fn clear_bss() {
+    extern "C" {
+        fn sbss();
+        fn ebss();
     }
-    ret
-}
-
-/// 退出当前进程，xstate 为退出码。
-pub fn sys_exit(xstate: i32) -> isize {
-    syscall(SYSCALL_EXIT, [xstate as usize, 0, 0])
-}
-
-/// 向文件描述符 fd 写一段字节。
-pub fn sys_write(fd: usize, buffer: &[u8]) -> isize {
-    syscall(SYSCALL_WRITE, [fd, buffer.as_ptr() as usize, buffer.len()])
-}
-
-/// 没有 std 时 panic 的处理函数必须自己提供。
-#[panic_handler]
-fn panic(_info: &PanicInfo) -> ! {
-    loop {}
+    let sbss_ptr = sbss as *const () as usize;
+    let ebss_ptr = ebss as *const () as usize;
+    (sbss_ptr..ebss_ptr).for_each(|a| unsafe { (a as *mut u8).write_volatile(0) });
 }
 
 #[no_mangle]
-extern "C" fn _start() {
+pub fn rust_main() -> ! {
+    extern "C" {
+        fn stext();
+        fn etext();
+        fn srodata();
+        fn erodata();
+        fn sdata();
+        fn edata();
+        fn sbss();
+        fn ebss();
+        fn boot_stack();
+        fn boot_stack_top();
+    }
+    clear_bss();
     println!("Hello, world!");
-    sys_exit(9);
+    println!(".text [{:#x}, {:#x})", stext as *const () as usize, etext as *const () as usize);
+    println!(".rodata [{:#x}, {:#x})", srodata as *const () as usize, erodata as *const () as usize);
+    println!(".data [{:#x}, {:#x})", sdata as *const () as usize, edata as *const () as usize);
+    println!(
+        "boot_stack [{:#x}, {:#x})",
+        boot_stack as *const () as usize, boot_stack_top as *const () as usize
+    );
+    println!(".bss [{:#x}, {:#x})", sbss as *const () as usize, ebss as *const () as usize);
+    println!("Hello, world!");
+    panic!("Shutdown machine!");
 }
