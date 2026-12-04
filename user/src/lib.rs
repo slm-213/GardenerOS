@@ -6,7 +6,7 @@ pub mod console;
 mod lang_items;
 mod syscall;
 
-use syscall::sys_exit;
+use syscall::{sys_exit, sys_yield};
 
 fn clear_bss() {
     extern "C" {
@@ -26,6 +26,11 @@ pub extern "C" fn _start() -> ! {
     clear_bss();
     sys_exit(main());
     panic!("unreachable after sys_exit!");
+}
+
+/// 用户库对外暴露的主动让出 CPU 的接口。
+pub fn yield_() -> isize {
+    sys_yield()
 }
 
 #[linkage = "weak"]

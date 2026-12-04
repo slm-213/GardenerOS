@@ -45,8 +45,12 @@ __alltraps:
     call trap_handler
 
 __restore:
-    # 进入时 a0 就是即将恢复的 TrapContext 地址。
-    mv sp, a0
+    # 进入这里时 sp 已经指向要恢复的 TrapContext，因此不需要再从 a0 取地址。
+    #
+    # 这一行在批处理系统里是 mv sp, a0，那时 __restore 由 Rust 以函数调用
+    # 的形式传入上下文地址；引入任务切换之后，__restore 是 task 上下文里
+    # 的 ra，靠 __switch 的 ret 跳进来，此时 sp 恰好就是上下文所在位置。
+    #
     # 先恢复 CSR：sstatus 决定 sret 的特权级，sepc 决定跳转目标。
     ld t0, 32*8(sp)
     ld t1, 33*8(sp)

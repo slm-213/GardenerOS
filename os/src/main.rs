@@ -3,10 +3,12 @@
 
 #[macro_use]
 mod console;
-mod batch;
+mod config;
 mod lang_items;
+mod loader;
 mod sbi;
 mod syscall;
+mod task;
 mod trap;
 
 use core::arch::global_asm;
@@ -29,6 +31,9 @@ pub fn rust_main() -> ! {
     clear_bss();
     println!("[kernel] Hello, world!");
     trap::init();
-    batch::init();
-    batch::run_next_app();
+    // 批处理系统是逐个装载、跑完再装下一个；进入多道程序后一次性把所有应用
+    // 装到各自的固定地址，之后由任务管理器在它们之间切换。
+    loader::load_apps();
+    task::run_first_task();
+    panic!("Unreachable in rust_main!");
 }

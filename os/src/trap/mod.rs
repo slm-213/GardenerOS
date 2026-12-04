@@ -3,9 +3,14 @@
 //! 模块分三块：
 //! * `trap.S` 提供汇编层的 `__alltraps` / `__restore`，负责寄存器的保存与恢复；
 //! * `context` 定义与汇编严格对应的 `TrapContext`；
-//! * 本文件提供 `trap_handler` 这个 Rust 侧的 Trap 分发器，以及内核栈、用户栈。
+//! * 本文件提供 `trap_handler` 这个 Rust 侧的 Trap 分发器。
+//!
+//! 与批处理系统相比有两处关键变化：
+//! * 内核栈与用户栈不再只有一份，而是每个任务各一份，因此相关定义搬到了
+//!   `loader` 模块；
+//! * 应用出错时不再直接装载下一个应用，而是交给任务管理器做任务切换，
+//!   所以这里不再需要 `run_next_app`。
 
-use crate::batch::run_next_app;
 use crate::syscall::syscall;
 use core::arch::global_asm;
 use riscv::register::{
@@ -19,62 +24,11 @@ pub mod context;
 
 pub use context::TrapContext;
 
-// 汇编层 `__restore`：把参数当作 TrapContext 的地址，恢复现场并 `sret`。
+// 汇编层 `__restore`：从当前 sp 指向的 TrapContext 恢复现场并 `sret`。
+// 注意它不再接收上下文地址作为参数，sp 由调用者保证已经指向那块上下文。
 extern "C" {
-    fn __restore(cx_addr: usize);
+    pub fn __restore();
 }
-
-/// 切换用户态：把 `cx_addr` 处的上下文装载到 CPU 并 `sret`。
-///
-/// # Safety
-/// `cx_addr` 必须指向一个已由 `KernelStack::push_context` 写入、
-/// 且内容可读的 `TrapContext`。
-pub unsafe fn restore(cx_addr: usize) -> ! {
-    __restore(cx_addr);
-    unreachable!()
-}
-
-const USER_STACK_SIZE: usize = 4096 * 2;
-const KERNEL_STACK_SIZE: usize = 4096 * 2;
-
-/// 每个任务使用独立的内核栈，页对齐以便后续实验做地址映射。
-#[repr(align(4096))]
-pub struct KernelStack {
-    data: [u8; KERNEL_STACK_SIZE],
-}
-
-impl KernelStack {
-    /// 栈顶地址，即内核栈的最高地址。
-    pub fn get_sp(&self) -> usize {
-        self.data.as_ptr() as usize + KERNEL_STACK_SIZE
-    }
-
-    /// 在栈顶压入一个 `TrapContext`，返回它在新栈顶上的地址。
-    pub fn push_context(&self, cx: TrapContext) -> &'static mut TrapContext {
-        let cx_ptr = (self.get_sp() - core::mem::size_of::<TrapContext>()) as *mut TrapContext;
-        unsafe { cx_ptr.write(cx) };
-        unsafe { cx_ptr.as_mut().unwrap() }
-    }
-}
-
-#[repr(align(4096))]
-pub struct UserStack {
-    data: [u8; USER_STACK_SIZE],
-}
-
-impl UserStack {
-    /// 用户栈栈顶，向下增长。
-    pub fn get_sp(&self) -> usize {
-        self.data.as_ptr() as usize + USER_STACK_SIZE
-    }
-}
-
-pub static KERNEL_STACK: KernelStack = KernelStack {
-    data: [0; KERNEL_STACK_SIZE],
-};
-pub static USER_STACK: UserStack = UserStack {
-    data: [0; USER_STACK_SIZE],
-};
 
 /// 把 `stvec` 指向 `__alltraps`，模式设为 Direct。
 ///
@@ -103,15 +57,19 @@ pub fn trap_handler(cx: &mut TrapContext) -> &mut TrapContext {
             // a7(x17) 是系统调用号，a0~a2(x10~x12) 是三个参数，返回值写回 a0。
             cx.x[10] = syscall(cx.x[17], [cx.x[10], cx.x[11], cx.x[12]]) as usize;
         }
-        // 应用访问了非法地址：本实验没有页表，任何越界访问都会落到这里。
+        // 应用访问了非法地址。
+        //
+        // 批处理系统在这里直接调用 run_next_app 装载下一个应用；进入多道程序
+        // 之后切换由任务管理器负责，按实验指导书的要求把这条调用注释掉，
+        // 本实验的三个应用也不会触发这条分支。
         Trap::Exception(Exception::StoreFault) | Trap::Exception(Exception::StorePageFault) => {
             println!("[kernel] PageFault in application, core dumped.");
-            run_next_app();
+            // crate::batch::run_next_app();
         }
-        // 应用执行了特权指令（例如 hello_world 里那条 sret）。
+        // 应用执行了特权指令。
         Trap::Exception(Exception::IllegalInstruction) => {
             println!("[kernel] IllegalInstruction in application, core dumped.");
-            run_next_app();
+            // crate::batch::run_next_app();
         }
         other => {
             panic!("Unsupported trap {:?}, stval = {:#x}!", other, stval);
