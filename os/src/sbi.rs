@@ -31,6 +31,14 @@ pub fn console_putchar(c: usize) {
     sbi_call(SBI_CONSOLE_PUTCHAR, c, 0, 0);
 }
 
+/// 设置下一次时钟中断的阈值。
+///
+/// `mtimecmp` 在 M 态，S 态无法直接写，只能发一次 SBI 调用请 M 态代写。
+/// 参数是绝对的周期数而非相对量，调用者需要自己加上当前时刻。
+pub fn set_timer(timer: usize) {
+    sbi_call(SBI_SET_TIMER, timer, 0, 0);
+}
+
 pub fn console_getchar() -> usize {
     sbi_call(SBI_CONSOLE_GETCHAR, 0, 0, 0)
 }

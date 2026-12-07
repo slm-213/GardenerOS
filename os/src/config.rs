@@ -14,3 +14,8 @@ pub const MAX_APP_NUM: usize = 4;
 pub const APP_BASE_ADDRESS: usize = 0x80400000;
 /// 单个应用可占用的地址区间长度，也是相邻两个应用基址之间的间隔。
 pub const APP_SIZE_LIMIT: usize = 0x20000;
+/// QEMU 所在平台的时钟频率，单位是赫兹。
+///
+/// 该数值随平台变化，virt 机器上为 12.5 MHz。它只用来把周期数换算成
+/// 时间，以及决定一个时间片对应多少个周期。
+pub const CLOCK_FREQ: usize = 12500000;

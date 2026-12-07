@@ -35,6 +35,9 @@ impl TrapContext {
     pub fn app_init_context(entry: usize, sp: usize) -> Self {
         let mut sstatus = sstatus::read();
         sstatus.set_spp(SPP::User);
+        // sret 执行时 SIE 取自 SPIE，SPIE 再被置 1。若这里不显式置位，
+        // 第一次 sret 之后 S 态全局中断就是关闭的，时钟中断永远进不来。
+        sstatus.set_spie(true);
         let mut cx = Self {
             x: [0; 32],
             sstatus,

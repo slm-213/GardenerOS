@@ -6,7 +6,7 @@ pub mod console;
 mod lang_items;
 mod syscall;
 
-use syscall::{sys_exit, sys_yield};
+use syscall::{sys_exit, sys_get_time, sys_yield};
 
 fn clear_bss() {
     extern "C" {
@@ -31,6 +31,11 @@ pub extern "C" fn _start() -> ! {
 /// 用户库对外暴露的主动让出 CPU 的接口。
 pub fn yield_() -> isize {
     sys_yield()
+}
+
+/// 用户库对外暴露的取当前时刻的接口，单位是毫秒。
+pub fn get_time() -> isize {
+    sys_get_time()
 }
 
 #[linkage = "weak"]
