@@ -1,24 +1,23 @@
-//! 文件相关的系统调用。本实验只实现「写标准输出」这一个。
+//! 文件相关的系统调用。
 
-use core::slice::from_raw_parts;
-use core::str::from_utf8;
+use crate::mm::translated_byte_buffer;
+use crate::task::current_user_token;
 
 const FD_STDOUT: usize = 1;
 
-/// 把用户态的一段字节写到指定文件描述符。
+/// 把用户缓冲区写到标准输出。
 ///
-/// 内核借助裸指针与长度重建一个切片，再用 `from_utf8` 校验合法性；
-/// 校验失败说明应用传进来的地址或长度有问题，直接 `expect` 暴露。
+/// 用户缓冲区地址属于应用自己的地址空间，内核经 `translated_byte_buffer`
+/// 逐页翻译后再按顺序输出。
 pub fn sys_write(fd: usize, buf: *const u8, len: usize) -> isize {
     match fd {
         FD_STDOUT => {
-            let slice = unsafe { from_raw_parts(buf, len) };
-            let str = from_utf8(slice).expect("invalid utf8 string");
-            print!("{}", str);
+            let buffers = translated_byte_buffer(current_user_token(), buf, len);
+            for buffer in buffers {
+                print!("{}", core::str::from_utf8(buffer).expect("invalid utf8 string"));
+            }
             len as isize
         }
-        _ => {
-            panic!("Unsupported fd in sys_write!");
-        }
+        _ => panic!("Unsupported fd in sys_write!"),
     }
 }

@@ -19,3 +19,22 @@ pub const APP_SIZE_LIMIT: usize = 0x20000;
 /// 该数值随平台变化，virt 机器上为 12.5 MHz。它只用来把周期数换算成
 /// 时间，以及决定一个时间片对应多少个周期。
 pub const CLOCK_FREQ: usize = 12500000;
+/// 内核堆空间大小，供伙伴分配器使用。
+pub const KERNEL_HEAP_SIZE: usize = 0x30_0000;
+/// 物理页大小与页内偏移位数。
+pub const PAGE_SIZE: usize = 0x1000;
+pub const PAGE_SIZE_BITS: usize = 0xc;
+/// 物理内存上界，`ekernel` 之后、该地址以下的内存都交给帧分配器管理。
+pub const MEMORY_END: usize = 0x80800000;
+/// 跳板页虚拟地址，位于用户地址空间最高一页；Trap 上下文放在它前一页。
+pub const TRAMPOLINE: usize = usize::MAX - PAGE_SIZE + 1;
+pub const TRAP_CONTEXT: usize = TRAMPOLINE - PAGE_SIZE;
+
+/// 返回第 `app_id` 个任务的内核栈在虚拟地址空间中的区间。
+///
+/// 栈区自 `TRAMPOLINE` 向下依次排列，每个任务占一个内核栈加一个保护页。
+pub fn kernel_stack_position(app_id: usize) -> (usize, usize) {
+    let top = TRAMPOLINE - app_id * (KERNEL_STACK_SIZE + PAGE_SIZE);
+    let bottom = top - KERNEL_STACK_SIZE;
+    (bottom, top)
+}

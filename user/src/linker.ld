@@ -1,9 +1,11 @@
 OUTPUT_ARCH(riscv)
 ENTRY(_start)
-BASE_ADDRESS = 0x80400000;
+
+BASE_ADDRESS = 0x0;
 
 SECTIONS
 {
+    /* 所有应用统一从地址 0 开始，装入哪个物理页由内核页表决定 */
     . = BASE_ADDRESS;
     .text : {
         *(.text.entry)
