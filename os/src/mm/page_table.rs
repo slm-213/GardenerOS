@@ -3,6 +3,7 @@
 use super::{frame_alloc, FrameTracker, PhysAddr, PhysPageNum, VirtAddr, VirtPageNum, StepByOne};
 use alloc::vec::Vec;
 use alloc::vec;
+use alloc::string::String;
 use bitflags::*;
 
 bitflags! {
@@ -127,6 +128,15 @@ impl PageTable {
         self.find_pte(vpn).copied()
     }
 
+    /// 把一个完整的虚拟地址翻译为物理地址，保留页内偏移。
+    pub fn translate_va(&self, va: VirtAddr) -> Option<PhysAddr> {
+        self.find_pte(va.floor()).map(|pte| {
+            let aligned_pa: PhysAddr = pte.ppn().into();
+            let offset = va.page_offset();
+            (Into::<usize>::into(aligned_pa) + offset).into()
+        })
+    }
+
     /// 生成 satp 寄存器值：SV39 模式 8，低 44 位为根页表物理页号。
     pub fn token(&self) -> usize {
         8usize << 60 | self.root_ppn.0
@@ -161,4 +171,33 @@ pub fn translated_byte_buffer(
         start = end_va.into();
     }
     v
+}
+
+/// 从用户地址空间逐字节读取以零结尾的字符串。
+pub fn translated_str(token: usize, ptr: *const u8) -> String {
+    let page_table = PageTable::from_token(token);
+    let mut string = String::new();
+    let mut va = ptr as usize;
+    loop {
+        let ch: u8 = *page_table
+            .translate_va(VirtAddr::from(va))
+            .unwrap()
+            .get_mut();
+        if ch == 0 {
+            break;
+        }
+        string.push(ch as char);
+        va += 1;
+    }
+    string
+}
+
+/// 把用户地址空间中的指针翻译成内核可写的可变引用。
+pub fn translated_refmut<T>(token: usize, ptr: *mut T) -> &'static mut T {
+    let page_table = PageTable::from_token(token);
+    let va = ptr as usize;
+    page_table
+        .translate_va(VirtAddr::from(va))
+        .unwrap()
+        .get_mut()
 }

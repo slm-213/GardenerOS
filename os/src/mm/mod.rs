@@ -15,7 +15,9 @@ use address::{StepByOne, VPNRange};
 pub use address::{PhysAddr, PhysPageNum, VirtAddr, VirtPageNum};
 pub use frame_allocator::{frame_alloc, FrameTracker};
 pub use memory_set::{remap_test, MapPermission, MemorySet, KERNEL_SPACE};
-pub use page_table::{translated_byte_buffer, PageTable, PageTableEntry, PTEFlags};
+pub use page_table::{
+    translated_byte_buffer, translated_refmut, translated_str, PageTable, PageTableEntry, PTEFlags,
+};
 
 /// 初始化堆、物理帧分配器，并切换到内核地址空间。
 pub fn init() {

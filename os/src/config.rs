@@ -29,12 +29,3 @@ pub const MEMORY_END: usize = 0x80800000;
 /// 跳板页虚拟地址，位于用户地址空间最高一页；Trap 上下文放在它前一页。
 pub const TRAMPOLINE: usize = usize::MAX - PAGE_SIZE + 1;
 pub const TRAP_CONTEXT: usize = TRAMPOLINE - PAGE_SIZE;
-
-/// 返回第 `app_id` 个任务的内核栈在虚拟地址空间中的区间。
-///
-/// 栈区自 `TRAMPOLINE` 向下依次排列，每个任务占一个内核栈加一个保护页。
-pub fn kernel_stack_position(app_id: usize) -> (usize, usize) {
-    let top = TRAMPOLINE - app_id * (KERNEL_STACK_SIZE + PAGE_SIZE);
-    let bottom = top - KERNEL_STACK_SIZE;
-    (bottom, top)
-}

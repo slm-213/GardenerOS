@@ -8,9 +8,7 @@ use super::address::{PhysAddr, PhysPageNum, StepByOne, VPNRange, VirtAddr, VirtP
 use super::page_table::PTEFlags;
 use super::page_table::{PageTable, PageTableEntry};
 use super::{frame_alloc, FrameTracker};
-use crate::config::{
-    kernel_stack_position, MEMORY_END, PAGE_SIZE, TRAMPOLINE, TRAP_CONTEXT, USER_STACK_SIZE,
-};
+use crate::config::{MEMORY_END, PAGE_SIZE, TRAMPOLINE, TRAP_CONTEXT, USER_STACK_SIZE};
 use crate::sync::UPSafeCell;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
@@ -122,6 +120,16 @@ impl MapArea {
             current_vpn.step();
         }
     }
+
+    /// 复制逻辑段的映射属性，物理帧在复制地址空间时逐页重新分配。
+    pub fn from_another(another: &MapArea) -> Self {
+        Self {
+            vpn_range: VPNRange::new(another.vpn_range.get_start(), another.vpn_range.get_end()),
+            data_frames: BTreeMap::new(),
+            map_type: another.map_type,
+            map_perm: another.map_perm,
+        }
+    }
 }
 
 /// 一组逻辑段组成的地址空间。
@@ -181,6 +189,42 @@ impl MemorySet {
 
     pub fn translate(&self, vpn: VirtPageNum) -> Option<PageTableEntry> {
         self.page_table.translate(vpn)
+    }
+
+    /// 删除以指定虚拟页号开头的逻辑段，并解除其全部映射。
+    pub fn remove_area_with_start_vpn(&mut self, start_vpn: VirtPageNum) {
+        if let Some((idx, area)) = self
+            .areas
+            .iter_mut()
+            .enumerate()
+            .find(|(_, area)| area.vpn_range.get_start() == start_vpn)
+        {
+            area.unmap(&mut self.page_table);
+            self.areas.remove(idx);
+        }
+    }
+
+    /// 回收用户数据页，保留页表本身，供僵尸进程在内核中保持可查询状态。
+    pub fn recycle_data_pages(&mut self) {
+        self.areas.clear();
+    }
+
+    /// 复制一个已有用户地址空间，所有逻辑段重新分配物理帧并拷贝内容。
+    pub fn from_existed_user(user_space: &MemorySet) -> MemorySet {
+        let mut memory_set = Self::new_bare();
+        memory_set.map_trampoline();
+        for area in user_space.areas.iter() {
+            let new_area = MapArea::from_another(area);
+            memory_set.push(new_area, None);
+            for vpn in area.vpn_range {
+                let src_ppn = user_space.translate(vpn).unwrap().ppn();
+                let dst_ppn = memory_set.translate(vpn).unwrap().ppn();
+                dst_ppn
+                    .get_bytes_array()
+                    .copy_from_slice(src_ppn.get_bytes_array());
+            }
+        }
+        memory_set
     }
 }
 

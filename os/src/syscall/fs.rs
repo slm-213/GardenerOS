@@ -1,9 +1,34 @@
 //! 文件相关的系统调用。
 
-use crate::mm::translated_byte_buffer;
+use crate::mm::{translated_byte_buffer, translated_refmut};
+use crate::sbi::console_getchar;
 use crate::task::current_user_token;
+use crate::task::suspend_current_and_run_next;
 
+const FD_STDIN: usize = 0;
 const FD_STDOUT: usize = 1;
+
+/// 从标准输入读取一个字节，暂无输入时让出 CPU。
+pub fn sys_read(fd: usize, buf: *mut u8, len: usize) -> isize {
+    match fd {
+        FD_STDIN => {
+            if len == 0 {
+                return 0;
+            }
+            assert_eq!(len, 1, "Only support len = 1 in sys_read!");
+            loop {
+                let c = console_getchar();
+                if c == usize::MAX {
+                    suspend_current_and_run_next();
+                } else {
+                    *translated_refmut(current_user_token(), buf) = c as u8;
+                    return 1;
+                }
+            }
+        }
+        _ => panic!("Unsupported fd in sys_read!"),
+    }
+}
 
 /// 把用户缓冲区写到标准输出。
 ///
